@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Bus Shade Finder | Shadowella — Know which side to sit</title>
+    <!-- Leaflet for maps (optional but helps visualize route direction) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet routing machine for actual route geometry & bearings -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <!-- For better geocoding: use OpenStreetMap Nominatim -->
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #e9f0e6 0%, #d9e3d4 100%);
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .app-container {
+            max-width: 1300px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.94);
+            border-radius: 48px;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(156, 110, 28, 0.1);
+            overflow: hidden;
+            backdrop-filter: blur(0px);
+            transition: all 0.2s;
+        }
+        .header {
+            background: #2c5e2a;
+            padding: 20px 28px;
+            color: white;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 1.9rem;
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .header h1 span {
+            font-size: 2rem;
+        }
+        .header p {
+            margin: 8px 0 0;
+            opacity: 0.85;
+            font-style: italic;
+        }
+        .content {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 24px;
+            padding: 28px;
+        }
+        .form-panel {
+            flex: 1.2;
+            min-width: 280px;
+            background: #fef9e8;
+            border-radius: 32px;
+            padding: 22px 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .map-panel {
+            flex: 2;
+            min-width: 280px;
+            background: #e2e7dc;
+            border-radius: 32px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .map-container {
+            height: 380px;
+            width: 100%;
+            background: #cbd5c0;
+        }
+        .route-note {
+            font-size: 12px;
+            padding: 10px 12px;
+            background: #fff6e0;
+            text-align: center;
+            border-top: 1px solid #eeddbb;
+            color: #5a3e1b;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            font-weight: 600;
+            display: block;
+            margin-bottom: 8px;
+            color: #2d3e1f;
+            font-size: 0.9rem;
+        }
+        input, select {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 60px;
+            border: 1.5px solid #d4c5a8;
+            background: white;
+            font-size: 1rem;
+            transition: 0.2s;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #2c5e2a;
+            box-shadow: 0 0 0 3px rgba(44,94,42,0.2);
+        }
+        .datetime-row {
+            display: flex;
+            gap: 12px;
+        }
+        .datetime-row .form-group {
+            flex: 1;
+        }
+        button {
+            background: #2c5e2a;
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            width: 100%;
+            border-radius: 60px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-top: 8px;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+        }
+        button:hover {
+            background: #1f451d;
+            transform: scale(0.98);
+        }
+        .result-card {
+            margin-top: 28px;
+            background: #eef3e6;
+            border-radius: 28px;
+            padding: 18px 20px;
+            border-left: 8px solid #f5a623;
+            text-align: center;
+        }
+        .result-side {
+            font-size: 2.4rem;
+            font-weight: 800;
+            margin: 12px 0;
+        }
+        .side-badge {
+            display: inline-block;
+            background: #2c5e2a;
+            color: white;
+            padding: 8px 24px;
+            border-radius: 60px;
+            font-size: 1.8rem;
+            letter-spacing: 2px;
+        }
+        .explanation {
+            color: #2d3e1f;
+            margin-top: 12px;
+            font-size: 0.9rem;
+        }
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        .error-text {
+            color: #b13e3e;
+            background: #ffe6e6;
+            border-radius: 24px;
+            padding: 12px;
+            margin-top: 16px;
+            font-size: 0.85rem;
+        }
+        footer {
+            font-size: 12px;
+            text-align: center;
+            padding: 16px;
+            background: #f1efdf;
+            color: #5f5b44;
+            border-top: 1px solid #e2d8be;
+        }
+        @media (max-width: 750px) {
+            .content { flex-direction: column; }
+            .side-badge { font-size: 1.3rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="header">
+        <h1>
+            <span>🌞🌿</span> Shadowella — Bus Shade Finder
+        </h1>
+        <p>Know exactly: left side or right side? Avoid the noon sun on Kerala routes</p>
+    </div>
+    <div class="content">
+        <div class="form-panel">
+            <div class="form-group">
+                <label>🚌 From (Start)</label>
+                <input type="text" id="fromInput" placeholder="e.g., Tertala, Kerala" value="Tertala, Kerala">
+            </div>
+            <div class="form-group">
+                <label>📍 To (Destination)</label>
+                <input type="text" id="toInput" placeholder="e.g., Iyyur, Kerala" value="Iyyur, Kerala">
+            </div>
+            <div class="datetime-row">
+                <div class="form-group">
+                    <label>📅 Date</label>
+                    <input type="date" id="dateInput">
+                </div>
+                <div class="form-group">
+                    <label>⏰ Time (24h)</label>
+                    <input type="time" id="timeInput" value="12:30">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>🧭 Facing direction in bus?</label>
+                <select id="facingSelect">
+                    <option value="forward">I sit facing FRONT (driver direction)</option>
+                    <option value="backward">I sit facing BACK (opposite driver)</option>
+                </select>
+                <small style="display:block; margin-top:6px; color:#6b5a3a;">✅ Most bus seats face front. Choose 'back' only if you sit on rear-facing seats.</small>
+            </div>
+            <button id="findShadeBtn">🌤️ TELL ME WHICH SIDE →</button>
+
+            <div id="resultArea" class="result-card" style="display: none;">
+                <div style="font-weight:500;">☀️ Based on sun position & route direction</div>
+                <div class="result-side" id="sideText">—</div>
+                <div id="detailedAdvice" class="explanation"></div>
+                <div id="extraInfo" style="font-size:12px; margin-top:12px;"></div>
+            </div>
+            <div id="errorMsg" class="error-text" style="display: none;"></div>
+        </div>
+        <div class="map-panel">
+            <div id="map" class="map-container"></div>
+            <div class="route-note">
+                🗺️ Route preview — the app calculates bus bearing along road segments to decide sun side.
+            </div>
+        </div>
+    </div>
+    <footer>
+        🌴 Shadowella | Uses real sun azimuth & route geometry. For best results, use accurate place names. 
+        Sun side = where the sun hits the bus windows. Sit opposite side for shade.
+    </footer>
+</div>
+
+<script>
+    // ---------- DOM elements ----------
+    const fromEl = document.getElementById('fromInput');
+    const toEl = document.getElementById('toInput');
+    const dateInput = document.getElementById('dateInput');
+    const timeInput = document.getElementById('timeInput');
+    const facingSelect = document.getElementById('facingSelect');
+    const findBtn = document.getElementById('findShadeBtn');
+    const resultArea = document.getElementById('resultArea');
+    const sideTextSpan = document.getElementById('sideText');
+    const detailedAdvice = document.getElementById('detailedAdvice');
+    const extraInfoSpan = document.getElementById('extraInfo');
+    const errorDiv = document.getElementById('errorMsg');
+
+    // map globals
+    let map = null;
+    let routingControl = null;
+    let currentRouteCoords = []; // array of {lat, lng, bearing}
+
+    // set default date to today
+    const today = new Date().toISOString().split('T')[0];
+    dateInput.value = today;
+    if(!timeInput.value) timeInput.value = "12:30";
+
+    // init map (basic view Kerala)
+    function initMap() {
+        if(map) return;
+        map = L.map('map').setView([10.5, 76.2], 8); // Kerala center approx
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB'
+        }).addTo(map);
+    }
+
+    // Helper: get sun azimuth (degrees from north) at given lat, lng, dateTime
+    function getSunAzimuth(lat, lng, dateTimeObj) {
+        // using solar calculation based on NOAA / sun position algorithm
+        // returns azimuth in degrees (0=north, 90=east, 180=south, 270=west)
+        const rad = Math.PI/180;
+        const toRad = rad, toDeg = 180/Math.PI;
+        
+        const date = new Date(dateTimeObj);
+        const timestamp = date.getTime();
+        const jd = (timestamp / 86400000) + 2440587.5;
+        const jd2000 = jd - 2451545.0;
+        
+        const meanLong = (280.460 + 0.9856474 * jd2000) % 360;
+        const meanAnomaly = (357.528 + 0.9856003 * jd2000) % 360;
+        const eclipLong = meanLong + 1.915 * Math.sin(meanAnomaly * rad) + 0.020 * Math.sin(2 * meanAnomaly * rad);
+        const eclipLongNorm = eclipLong % 360;
+        
+        const obliquity = 23.439 - 0.0000004 * jd2000;
+        
+        const raRad = Math.atan2(Math.cos(obliquity * rad) * Math.sin(eclipLongNorm * rad), Math.cos(eclipLongNorm * rad));
+        let ra = raRad * toDeg;
+        if(ra < 0) ra += 360;
+        const decRad = Math.asin(Math.sin(obliquity * rad) * Math.sin(eclipLongNorm * rad));
+        const dec = decRad * toDeg;
+        
+        const gmst = (18.697374558 + 24.06570982441908 * jd2000) % 24;
+        const lstRad = (gmst * 15 + lng) * rad;
+        const haRad = lstRad - (ra * rad);
+        const latRad = lat * rad;
+        const altRad = Math.asin(Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(haRad));
+        const azRad = Math.atan2(Math.sin(haRad), Math.cos(haRad) * Math.sin(latRad) - Math.tan(decRad) * Math.cos(latRad));
+        let azimuth = azRad * toDeg;
+        azimuth = (azimuth + 360) % 360;
+        return azimuth;
+    }
+
+    // compute average bearing from polyline points (direction of travel in degrees)
+    function computeSegmentBearings(latLngs) {
+        if(!latLngs || latLngs.length < 2) return [];
+        const bearings = [];
+        for(let i=0; i<latLngs.length-1; i++) {
+            const p1 = latLngs[i];
+            const p2 = latLngs[i+1];
+            const dLon = (p2.lng - p1.lng) * Math.PI/180;
+            const lat1 = p1.lat * Math.PI/180;
+            const lat2 = p2.lat * Math.PI/180;
+            const y = Math.sin(dLon) * Math.cos(lat2);
+            const x = Math.cos(lat1)*Math.sin(lat2) - Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
+            let brng = Math.atan2(y, x) * 180/Math.PI;
+            brng = (brng + 360) % 360;
+            bearings.push({ start: p1, end: p2, bearing: brng, midPoint: { lat: (p1.lat+p2.lat)/2, lng: (p1.lng+p2.lng)/2 } });
+        }
+        return bearings;
+    }
+
+    // given sun azimuth and bus bearing (direction of travel), determine sun side relative to passenger facing front
+    // bus bearing: direction bus is pointing (0=north, 90=east). 
+    // sun azimuth: direction to sun from bus.
+    // returns: "LEFT" or "RIGHT" meaning: sun is on LEFT side or RIGHT side of bus (for forward-facing passenger)
+    // If passenger faces backwards, we flip.
+    function getSunSideRelativeToBus(busBearingDeg, sunAzimuthDeg, facingForward = true) {
+        // compute angle difference: sun direction minus bus direction, normalize -180..180
+        let diff = sunAzimuthDeg - busBearingDeg;
+        diff = ((diff % 360) + 360) % 360;
+        if(diff > 180) diff -= 360;
+        // diff positive = sun to right side (0 = front, +90 = right, -90 = left)
+        let sideForForward = (diff > 0) ? "RIGHT" : "LEFT";
+        if(Math.abs(diff) < 15) sideForForward = "FRONT (sun directly ahead)";
+        if(Math.abs(diff) > 165) sideForForward = "BEHIND (sun at back)";
+        if(sideForForward === "FRONT (sun directly ahead)" || sideForForward === "BEHIND (sun at back)") {
+            // still give suggestion: if sun front, both sides get some sun? but shade might be minimal, but better tell user.
+            return sideForForward;
+        }
+        if(!facingForward) {
+            // flip: if facing backward, left/right swap relative to bus orientation
+            return (sideForForward === "RIGHT") ? "LEFT" : "RIGHT";
+        }
+        return sideForForward;
+    }
+
+    // main analysis: fetch route from Nominatim (geocode) and OSRM route via Leaflet Routing Machine to get actual road geometry
+    // Because we need real path, we use routing machine to get latlngs then compute weighted average sun side.
+    async function analyzeAndSuggest() {
+        // clear errors and hide previous
+        errorDiv.style.display = 'none';
+        resultArea.style.display = 'none';
+        const fromVal = fromEl.value.trim();
+        const toVal = toEl.value.trim();
+        if(!fromVal || !toVal) {
+            showError("Please enter both 'From' and 'To' locations.");
+            return;
+        }
+        const dateStr = dateInput.value;
+        const timeStr = timeInput.value;
+        if(!dateStr || !timeStr) {
+            showError("Please select date and time.");
+            return;
+        }
+        const dateTimeLocal = new Date(`${dateStr}T${timeStr}:00`);
+        if(isNaN(dateTimeLocal.getTime())) {
+            showError("Invalid date/time.");
+            return;
+        }
+
+        const facingForward = (facingSelect.value === "forward");
+        
+        // show loading state
+        findBtn.disabled = true;
+        findBtn.textContent = "🔍 Calculating sun & route ...";
+        findBtn.classList.add('loading');
+        
+        try {
+            // 1. Geocode start & end via Nominatim (to get lat,lng)
+            const [startGeocode, endGeocode] = await Promise.all([
+                geocodeAddress(fromVal),
+                geocodeAddress(toVal)
+            ]);
+            if(!startGeocode || !endGeocode) {
+                throw new Error("Could not locate one of the places. Try more specific names (city/village, Kerala)");
+            }
+            const startLatLng = [startGeocode.lat, startGeocode.lng];
+            const endLatLng = [endGeocode.lat, endGeocode.lng];
+            
+            // 2. Get actual driving route using Leaflet Routing Machine (OSRM)
+            const routeLatLngs = await fetchRouteGeometry(startLatLng, endLatLng);
+            if(!routeLatLngs || routeLatLngs.length < 2) {
+                throw new Error("No route path found between these places. Check locations or try different spelling.");
+            }
+            
+            // update map: remove old route control and add new
+            if(routingControl) {
+                map.removeControl(routingControl);
+            }
+            // show full route on map
+            routingControl = L.Routing.control({
+                waypoints: [L.latLng(startLatLng[0], startLatLng[1]), L.latLng(endLatLng[0], endLatLng[1])],
+                routeWhileDragging: false,
+                showAlternatives: false,
+                lineOptions: { styles: [{ color: '#2c5e2a', weight: 5, opacity: 0.8 }] },
+                addWaypoints: false,
+                draggableWaypoints: false,
+                fitSelectedRoutes: true,
+                show: false
+            }).addTo(map);
+            setTimeout(() => {
+                try { map.fitBounds(routingControl.getPlan().getBounds()); } catch(e) {}
+            }, 300);
+            
+            // 3. Compute bearings for each road segment
+            const segments = computeSegmentBearings(routeLatLngs);
+            if(segments.length === 0) throw new Error("Could not compute road directions.");
+            
+            // 4. For each segment, compute sun side recommendation at given time (use midPoint time, azimuth depends on location & time)
+            const targetDateTime = dateTimeLocal; // fixed time for all segments (trip time; user specified exact departure time)
+            let rightSideCount = 0;
+            let leftSideCount = 0;
+            let frontCount = 0;
+            let backCount = 0;
+            let totalWeight = 0;
+            const segmentResults = [];
+            
+            for(let seg of segments) {
+                const { midPoint, bearing: busBearing } = seg;
+                const sunAz = getSunAzimuth(midPoint.lat, midPoint.lng, targetDateTime);
+                let sideRaw = getSunSideRelativeToBus(busBearing, sunAz, true); // relative to forward facing passenger
+                let effectiveSide = sideRaw;
+                if(!facingForward) {
+                    if(sideRaw === "RIGHT") effectiveSide = "LEFT";
+                    else if(sideRaw === "LEFT") effectiveSide = "RIGHT";
+                    else effectiveSide = sideRaw; // front/back stay same
+                }
+                // weight by segment length (distance approximation: haversine)
+                const dist = haversineDistance(seg.start.lat, seg.start.lng, seg.end.lat, seg.end.lng);
+                totalWeight += dist;
+                if(effectiveSide === "RIGHT") rightSideCount += dist;
+                else if(effectiveSide === "LEFT") leftSideCount += dist;
+                else if(effectiveSide.includes("FRONT")) frontCount += dist;
+                else if(effectiveSide.includes("BEHIND")) backCount += dist;
+                segmentResults.push({ side: effectiveSide, weight: dist });
+            }
+            
+            if(totalWeight === 0) throw new Error("Route length zero?");
+            
+            const rightPercent = (rightSideCount / totalWeight) * 100;
+            const leftPercent = (leftSideCount / totalWeight) * 100;
+            const frontPercent = (frontCount / totalWeight) * 100;
+            const backPercent = (backCount / totalWeight) * 100;
+            
+            let finalRecommendation = "";
+            let confidenceNote = "";
+            if(rightPercent > leftPercent && rightPercent > frontPercent && rightPercent > backPercent) {
+                finalRecommendation = "SIT ON LEFT SIDE";
+                confidenceNote = `Sun will be on RIGHT side for ${Math.round(rightPercent)}% of the journey. Sit LEFT for shade.`;
+            } 
+            else if(leftPercent > rightPercent && leftPercent > frontPercent && leftPercent > backPercent) {
+                finalRecommendation = "SIT ON RIGHT SIDE";
+                confidenceNote = `Sun will be on LEFT side for ${Math.round(leftPercent)}% of the journey. Sit RIGHT for shade.`;
+            }
+            else if(frontPercent > 30) {
+                finalRecommendation = "SUN AHEAD — BOTH SIDES PARTLY SUNNY";
+                confidenceNote = `For ${Math.round(frontPercent)}% of route, sun is directly ahead. Try window with curtains or cap.`;
+            }
+            else if(backPercent > 30) {
+                finalRecommendation = "SUN BEHIND — BOTH SIDES SIMILAR";
+                confidenceNote = `Sun is behind for ${Math.round(backPercent)}% of route, shade might be similar both sides.`;
+            }
+            else {
+                finalRecommendation = (rightPercent > leftPercent) ? "SIT ON LEFT SIDE" : "SIT ON RIGHT SIDE";
+                confidenceNote = `Based on weighted direction: sun on ${rightPercent>leftPercent?'RIGHT':'LEFT'} side majority.`;
+            }
+            
+            let displaySide = "";
+            if(finalRecommendation.includes("LEFT")) displaySide = "⬅️  LEFT SIDE  ⬅️";
+            else if(finalRecommendation.includes("RIGHT")) displaySide = "➡️  RIGHT SIDE  ➡️";
+            else displaySide = "🪟  MIDDLE / VARIABLE  🪟";
+            
+            sideTextSpan.innerHTML = `<span class="side-badge">${displaySide}</span>`;
+            let adviceMsg = `${confidenceNote} `;
+            if(finalRecommendation.includes("LEFT") || finalRecommendation.includes("RIGHT")) {
+                adviceMsg += `On this bus route (${fromVal} → ${toVal}) at ${timeInput.value} on ${dateStr}, to stay in shadow, choose the ${finalRecommendation}.`;
+            } else {
+                adviceMsg += ` Sun position varies. Consider sitting on the side where buildings/curtains block direct rays.`;
+            }
+            if(!facingForward) adviceMsg += ` (You selected rear-facing seat — sides flipped accordingly).`;
+            detailedAdvice.innerHTML = adviceMsg;
+            const sunPosExample = getSunAzimuth(startGeocode.lat, startGeocode.lng, targetDateTime);
+            extraInfoSpan.innerHTML = `🌞 Sun azimuth at start: ${Math.round(sunPosExample)}° from north. Route analyzed over ${routeLatLngs.length} points.`;
+            
+            resultArea.style.display = 'block';
+            
+        } catch(err) {
+            console.error(err);
+            showError(err.message || "Something went wrong while fetching route or sun data. Check location names or internet.");
+        } finally {
+            findBtn.disabled = false;
+            findBtn.textContent = "🌤️ TELL ME WHICH SIDE →";
+            findBtn.classList.remove('loading');
+        }
+    }
+    
+    // geocode via Nominatim
+    async function geocodeAddress(address) {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1&addressdetails=0`;
+        const response = await fetch(url, {
+            headers: { 'User-Agent': 'Shadowella-BusApp/1.0' }
+        });
+        const data = await response.json();
+        if(data && data.length > 0) {
+            return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+        }
+        return null;
+    }
+    
+    // fetch full route geometry using OSRM (via Leaflet Routing Machine's backend) but we need explicit polyline.
+    // We'll use fetch to OSRM service for route geometry.
+    async function fetchRouteGeometry(start, end) {
+        const url = `https://router.project-osrm.org/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson`;
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if(!json.routes || json.routes.length === 0) throw new Error("No road route available");
+        const coords = json.routes[0].geometry.coordinates;
+        // OSRM returns [lng, lat] -> convert to {lat, lng}
+        const latLngs = coords.map(coord => ({ lat: coord[1], lng: coord[0] }));
+        return latLngs;
+    }
+    
+    function haversineDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371e3;
+        const φ1 = lat1 * Math.PI/180;
+        const φ2 = lat2 * Math.PI/180;
+        const Δφ = (lat2-lat1) * Math.PI/180;
+        const Δλ = (lon2-lon1) * Math.PI/180;
+        const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                  Math.cos(φ1) * Math.cos(φ2) *
+                  Math.sin(Δλ/2) * Math.sin(Δλ/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c;
+    }
+    
+    function showError(msg) {
+        errorDiv.textContent = `⚠️ ${msg}`;
+        errorDiv.style.display = 'block';
+        resultArea.style.display = 'none';
+        setTimeout(() => {
+            if(errorDiv.style.display === 'block') errorDiv.style.display = 'none';
+        }, 6000);
+    }
+    
+    // event listener
+    findBtn.addEventListener('click', () => {
+        analyzeAndSuggest();
+    });
+    
+    // init map on load
+    window.addEventListener('load', () => {
+        initMap();
+        // optionally set demo route suggestion for initial value?
+        setTimeout(() => {
+            if(fromEl.value && toEl.value) analyzeAndSuggest();
+        }, 800);
+    });
+</script>
+</body>
+</html>
